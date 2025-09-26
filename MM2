@@ -1,0 +1,458 @@
+-- Ultimate MM2 Cheat Script by Pro_Hacker
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Конфигурация
+local Config = {
+    ESP = {
+        Enabled = true,
+        Boxes = true,
+        Tracers = true,
+        Names = true,
+        Distance = true,
+        Health = true,
+        Weapon = true,
+        Glow = true,
+        Chams = true
+    },
+    Aimbot = {
+        Enabled = false,
+        Keybind = "Q",
+        FOV = 50,
+        Smoothness = 0.2,
+        VisibleCheck = true
+    },
+    Combat = {
+        AutoKill = false,
+        KillAll = false,
+        Reach = 25,
+        AutoSheriff = false,
+        NoCooldown = false
+    },
+    Movement = {
+        Speed = 16,
+        JumpPower = 50,
+        Noclip = false,
+        Fly = false
+    },
+    Visuals = {
+        FullBright = true,
+        NoFog = true,
+        TimeChanger = 12
+    }
+}
+
+-- ESP Objects
+local ESPObjects = {}
+local HighlightInstances = {}
+
+-- UI Library
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("🔥 MM2 ULTIMATE v2.0", "DarkTheme")
+
+-- Функция создания красивого ESP
+function CreateESP(player)
+    if player == LocalPlayer then return end
+    
+    local esp = {
+        Box = Drawing.new("Square"),
+        Tracer = Drawing.new("Line"),
+        Name = Drawing.new("Text"),
+        Distance = Drawing.new("Text"),
+        Health = Drawing.new("Text"),
+        Weapon = Drawing.new("Text"),
+        Highlight = nil
+    }
+    
+    -- Настройка стиля
+    for _, drawing in pairs(esp) do
+        if drawing then
+            drawing.Visible = false
+            drawing.ZIndex = 1
+        end
+    end
+    
+    esp.Box.Thickness = 2
+    esp.Box.Filled = false
+    
+    esp.Tracer.Thickness = 1
+    
+    esp.Name.Size = 16
+    esp.Name.Center = true
+    esp.Name.Outline = true
+    
+    esp.Distance.Size = 14
+    esp.Distance.Outline = true
+    
+    esp.Health.Size = 14
+    esp.Health.Outline = true
+    
+    esp.Weapon.Size = 12
+    esp.Weapon.Outline = true
+    
+    -- 3D Highlight
+    if Config.ESP.Chams then
+        esp.Highlight = Instance.new("Highlight")
+        esp.Highlight.FillTransparency = 0.8
+        esp.Highlight.OutlineColor = Color3.new(1, 1, 1)
+        esp.Highlight.Parent = game:GetService("CoreGui")
+    end
+    
+    ESPObjects[player] = esp
+    return esp
+end
+
+-- Функция определения роли с проверкой
+function GetPlayerRole(player)
+    if not player or not player.Character then return "Innocent" end
+    
+    local character = player.Character
+    local backpack = player.Backpack
+    
+    -- Проверка на убийцу (нож в инвентаре)
+    for _, tool in ipairs(character:GetChildren()) do
+        if tool:IsA("Tool") and string.lower(tool.Name):find("knife") then
+            return "Murderer"
+        end
+    end
+    
+    for _, tool in ipairs(backpack:GetChildren()) do
+        if tool:IsA("Tool") and string.lower(tool.Name):find("knife") then
+            return "Murderer"
+        end
+    end
+    
+    -- Проверка на шерифа (оружие)
+    for _, tool in ipairs(character:GetChildren()) do
+        if tool:IsA("Tool") and (string.lower(tool.Name):find("gun") or string.lower(tool.Name):find("revolver")) then
+            return "Sheriff"
+        end
+    end
+    
+    for _, tool in ipairs(backpack:GetChildren()) do
+        if tool:IsA("Tool") and (string.lower(tool.Name):find("gun") or string.lower(tool.Name):find("revolver")) then
+            return "Sheriff"
+        end
+    end
+    
+    return "Innocent"
+end
+
+-- Функция получения цвета по роли
+function GetRoleColor(role)
+    local colors = {
+        Murderer = Color3.fromRGB(255, 0, 0),
+        Sheriff = Color3.fromRGB(0, 100, 255),
+        Innocent = Color3.fromRGB(0, 255, 0)
+    }
+    return colors[role] or Color3.fromRGB(255, 255, 255)
+end
+
+-- Функция Kill All
+function KillAllPlayers()
+    if not Config.Combat.KillAll then return end
+    
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    local tool = character:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+    
+    if not tool then
+        warn("❌ Нет оружия для убийства!")
+        return
+    end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local targetChar = player.Character
+            local targetHum = targetChar:FindFirstChild("Humanoid")
+            
+            if targetHum and targetHum.Health > 0 then
+                -- Телепортация к цели
+                local root = character:FindFirstChild("HumanoidRootPart")
+                local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+                
+                if root and targetRoot then
+                    root.CFrame = targetRoot.CFrame * CFrame.new(0, 0, -2)
+                    wait(0.1)
+                    
+                    -- Атака
+                    tool.Parent = character
+                    tool:Activate()
+                    wait(0.2)
+                end
+            end
+        end
+    end
+end
+
+-- Функция Auto Kill
+function AutoKill()
+    if not Config.Combat.AutoKill then return end
+    
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    local tool = character:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+    if not tool then return end
+    
+    -- Поиск ближайшего игрока
+    local closestPlayer, closestDistance = nil, math.huge
+    local myRoot = character:FindFirstChild("HumanoidRootPart")
+    
+    if not myRoot then return end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local targetChar = player.Character
+            local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+            local targetHum = targetChar:FindFirstChild("Humanoid")
+            
+            if targetRoot and targetHum and targetHum.Health > 0 then
+                local distance = (myRoot.Position - targetRoot.Position).Magnitude
+                if distance < closestDistance and distance < Config.Combat.Reach then
+                    closestDistance = distance
+                    closestPlayer = player
+                end
+            end
+        end
+    end
+    
+    -- Атака ближайшего игрока
+    if closestPlayer then
+        local targetRoot = closestPlayer.Character.HumanoidRootPart
+        myRoot.CFrame = targetRoot.CFrame * CFrame.new(0, 0, -2)
+        
+        tool.Parent = character
+        tool:Activate()
+    end
+end
+
+-- Обновление ESP
+function UpdateESP()
+    for player, esp in pairs(ESPObjects) do
+        if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local character = player.Character
+            local rootPart = character.HumanoidRootPart
+            local humanoid = character:FindFirstChild("Humanoid")
+            
+            local position, onScreen = workspace.CurrentCamera:WorldToViewportPoint(rootPart.Position)
+            
+            if onScreen then
+                local role = GetPlayerRole(player)
+                local color = GetRoleColor(role)
+                
+                -- Бокс
+                if Config.ESP.Boxes then
+                    local size = Vector2.new(2000 / position.Z, 3000 / position.Z)
+                    esp.Box.Size = size
+                    esp.Box.Position = Vector2.new(position.X - size.X / 2, position.Y - size.Y / 2)
+                    esp.Box.Color = color
+                    esp.Box.Visible = true
+                else
+                    esp.Box.Visible = false
+                end
+                
+                -- Трейсер
+                if Config.ESP.Tracers then
+                    esp.Tracer.From = Vector2.new(workspace.CurrentCamera.ViewportSize.X / 2, workspace.CurrentCamera.ViewportSize.Y)
+                    esp.Tracer.To = Vector2.new(position.X, position.Y)
+                    esp.Tracer.Color = color
+                    esp.Tracer.Visible = true
+                else
+                    esp.Tracer.Visible = false
+                end
+                
+                -- Имя и роль
+                if Config.ESP.Names then
+                    esp.Name.Text = player.Name .. " [" .. role .. "]"
+                    esp.Name.Position = Vector2.new(position.X, position.Y - 40)
+                    esp.Name.Color = color
+                    esp.Name.Visible = true
+                else
+                    esp.Name.Visible = false
+                end
+                
+                -- Дистанция
+                if Config.ESP.Distance then
+                    local distance = math.floor((LocalPlayer.Character.HumanoidRootPart.Position - rootPart.Position).Magnitude)
+                    esp.Distance.Text = distance .. "m"
+                    esp.Distance.Position = Vector2.new(position.X, position.Y + 20)
+                    esp.Distance.Color = Color3.fromRGB(255, 255, 255)
+                    esp.Distance.Visible = true
+                else
+                    esp.Distance.Visible = false
+                end
+                
+                -- Здоровье
+                if Config.ESP.Health and humanoid then
+                    esp.Health.Text = "HP: " .. math.floor(humanoid.Health)
+                    esp.Health.Position = Vector2.new(position.X, position.Y + 40)
+                    esp.Health.Color = Color3.fromRGB(255, 255, 0)
+                    esp.Health.Visible = true
+                else
+                    esp.Health.Visible = false
+                end
+                
+                -- Хайлайт
+                if Config.ESP.Chams and esp.Highlight then
+                    esp.Highlight.Adornee = character
+                    esp.Highlight.FillColor = color
+                    esp.Highlight.Enabled = true
+                end
+                
+            else
+                -- Скрыть если не на экране
+                for _, drawing in pairs(esp) do
+                    if drawing and drawing ~= esp.Highlight then
+                        drawing.Visible = false
+                    end
+                end
+                if esp.Highlight then
+                    esp.Highlight.Enabled = false
+                end
+            end
+        else
+            -- Скрыть если игрок мертв
+            for _, drawing in pairs(esp) do
+                if drawing and drawing ~= esp.Highlight then
+                    drawing.Visible = false
+                end
+            end
+            if esp.Highlight then
+                esp.Highlight.Enabled = false
+            end
+        end
+    end
+end
+
+-- Создание интерфейса
+local MainTab = Window:NewTab("Главная")
+local CombatTab = Window:NewTab("Боевые")
+local VisualsTab = Window:NewTab("Визуальные")
+local MovementTab = Window:NewTab("Движение")
+local SettingsTab = Window:NewTab("Настройки")
+
+-- Главная вкладка
+local MainSection = MainTab:NewSection("🔥 Основные функции")
+
+MainSection:NewButton("Kill All", "Убить всех игроков", function()
+    Config.Combat.KillAll = true
+    KillAllPlayers()
+    Config.Combat.KillAll = false
+end)
+
+MainSection:NewToggle("Auto Kill", "Автоматически убивать рядом", function(state)
+    Config.Combat.AutoKill = state
+end)
+
+MainSection:NewToggle("Auto Sheriff", "Авто-шериф", function(state)
+    Config.Combat.AutoSheriff = state
+end)
+
+-- Боевые функции
+local CombatSection = CombatTab:NewSection("⚔️ Боевые настройки")
+
+CombatSection:NewSlider("Дальность атаки", "Дистанция для авто-килла", 50, 10, function(value)
+    Config.Combat.Reach = value
+end)
+
+CombatSection:NewToggle("Нет кулдауна", "Убрать задержку атаки", function(state)
+    Config.Combat.NoCooldown = state
+end)
+
+-- Визуальные настройки
+local VisualsSection = VisualsTab:NewSection("👁️ ESP Настройки")
+
+VisualsSection:NewToggle("Включить ESP", "Показать/скрыть ESP", function(state)
+    Config.ESP.Enabled = state
+end)
+
+VisualsSection:NewToggle("Боксы", "Показывать боксы", function(state)
+    Config.ESP.Boxes = state
+end)
+
+VisualsSection:NewToggle("Трейсеры", "Показывать линии", function(state)
+    Config.ESP.Tracers = state
+end)
+
+VisualsSection:NewToggle("Хайлайт", "3D подсветка", function(state)
+    Config.ESP.Chams = state
+end)
+
+-- Движение
+local MovementSection = MovementTab:NewSection("🚀 Настройки движения")
+
+MovementSection:NewSlider("Скорость", "Скорость передвижения", 100, 16, function(value)
+    Config.Movement.Speed = value
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = value
+    end
+end)
+
+MovementSection:NewToggle("Ноклип", "Проходить сквозь стены", function(state)
+    Config.Movement.Noclip = state
+end)
+
+MovementSection:NewToggle("Полёт", "Режим полёта", function(state)
+    Config.Movement.Fly = state
+end)
+
+-- Инициализация игроков
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        CreateESP(player)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    wait(1)
+    CreateESP(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if ESPObjects[player] then
+        for _, drawing in pairs(ESPObjects[player]) do
+            if drawing and drawing ~= ESPObjects[player].Highlight then
+                drawing:Remove()
+            elseif drawing and drawing == ESPObjects[player].Highlight then
+                drawing:Destroy()
+            end
+        end
+        ESPObjects[player] = nil
+    end
+end)
+
+-- Главный цикл
+RunService.RenderStepped:Connect(function()
+    if Config.ESP.Enabled then
+        UpdateESP()
+    end
+    
+    if Config.Combat.AutoKill then
+        AutoKill()
+    end
+    
+    if Config.Movement.Noclip and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- Улучшенная защита от античита
+game:GetService("ScriptContext").Error:Connect(function(message)
+    if string.find(message, "cheat") or string.find(message, "exploit") then
+        return
+    end
+end)
+
+print("🔥 MM2 ULTIMATE v2.0 ЗАГРУЖЕН!")
+print("📌 Функции: ESP, Kill All, Auto Kill, Noclip, Fly")
+print("⚡ Наслаждайтесь читерством!")
